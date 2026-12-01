@@ -34,6 +34,9 @@ DEFAULTS: dict[str, Any] = {
         "features": "data/gems-geodawn-numerical-features.tif",
         "labels": "data/existing_faults.tif",
         "bands": None,  # None = every band in the features raster
+        # Optional second raster on the same grid (V4's DEM features), read by band name too.
+        "extra_features": None,
+        "extra_bands": None,  # None = every band in the extra raster
     },
     "output": {"runs_dir": "runs"},
     # Feature kinds and their scales in metres (see gems.features); the default is V1's raw bands.
@@ -152,6 +155,16 @@ def _run(cfg: dict[str, Any], run_dir: Path, metadata: dict[str, Any]) -> RunRes
     if cfg["data"]["bands"] != names:
         cfg["data"]["bands"] = names
         _write_config(run_dir, cfg)  # record the bands actually used
+    if cfg["data"]["extra_features"]:
+        extra_path = Path(cfg["data"]["extra_features"])
+        if read_grid(extra_path) != grid:
+            raise ValueError(f"{extra_path} is not on the grid of {features_path}")
+        extra, extra_names = read_feature_bands(extra_path, cfg["data"]["extra_bands"])
+        bands, names = np.concatenate([bands, extra]), names + extra_names
+        del extra
+        if cfg["data"]["extra_bands"] != extra_names:
+            cfg["data"]["extra_bands"] = extra_names
+            _write_config(run_dir, cfg)
 
     _log("Computing features")
     features = compute_features(bands, names, study_area, pixel_size=grid.res[0], settings=cfg["features"])
