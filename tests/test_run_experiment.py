@@ -274,3 +274,16 @@ def test_neighbourhood_features_run_end_to_end_and_are_recorded(synthetic):
     assert "mag_anom:coherence@1000" in meta["feature_names"]
     with open(result.run_dir / "config.toml", "rb") as f:
         assert tomllib.load(f)["features"]["anomaly_scales"] == [300.0, 1000.0]
+
+
+def test_zero_folds_skips_the_local_score_but_still_scores_withheld_faults(synthetic):
+    with open(synthetic.config, "rb") as f:
+        config = tomllib.load(f)
+    config["folds"]["n_folds"] = 0
+
+    result = run_experiment(config)
+
+    assert result.out_of_fold is None and result.folds is None
+    assert not any(k.startswith(("mean_local", "fold_local")) for k in result.scores)
+    assert result.scores["mean_withheld_score_postprocessed"] >= result.scores["mean_withheld_score_raw"]
+    assert validate_submission(result.submission_path, synthetic.features, synthetic.labels) == []
