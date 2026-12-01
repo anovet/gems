@@ -27,7 +27,7 @@ runs_dir = "runs"  # the shared results table is runs_dir/results.csv
 # Spatial folds (ADR 0001): square blocks dealt at random to folds, balanced by block count.
 [folds]
 block_size = 20000.0  # metres
-n_folds = 0  # skip the local score: the withheld-fault score is primary (ADR 0006), and 5 fewer fits
+n_folds = 5
 seed = 0
 
 # Withheld faults (ADR 0006): known-fault traces withheld from training and scored as if new,
@@ -37,27 +37,30 @@ cluster_size = 10000.0  # metres
 n_groups = 5
 seed = 0
 
-# Training pixels: with a ratio this high, `train` is every eligible pixel; the U-Net's loss
-# is masked to it (held-out regions and withheld faults never count as faults).
+# Training pixels: every known-fault pixel, plus this many non-fault pixels per fault pixel.
+# The U-Net's loss is masked to them. Training on every pixel (a huge ratio) let the network
+# memorize the label map, withheld faults included as negatives (docs/iterations/v3.md).
 [sampling]
-negative_ratio = 1e9
+negative_ratio = 10.0
 seed = 0
 
-# U-Net settings (gems.unet.UNET_DEFAULTS lists them all). About 9 steps/s on an RTX 4070.
+# U-Net settings (gems.unet.UNET_DEFAULTS lists them all), chosen by a sweep on withheld groups
+# 1 and 3 (docs/iterations/v3.md). Deeper, wider or longer-trained networks memorize the known
+# faults and score worse on withheld ones. About 30 s per fit on an RTX 4070.
 [model]
 kind = "unet"
-base_channels = 32
-depth = 4
+base_channels = 16
+depth = 2  # receptive field of about 4 km; depth 4 (about 20 km) memorizes
 patch_size = 256
 batch_size = 16
-steps = 1500
+steps = 300
 learning_rate = 1e-3
 fault_patch_fraction = 0.5
 target_tolerance = 0.0
 pos_weight = 10.0
 bce_weight = 1.0
 tversky_weight = 1.0
-augment = "flips"
+augment = "flips"  # 90-degree rotations hurt: fault orientation is informative
 tta = true
 seed = 0
 
@@ -65,6 +68,6 @@ seed = 0
 # Grid search over every combination (plus the identity) for the best mean withheld-fault score.
 # Mildly optimistic: no nested cross-validation.
 [postprocess]
-thresholds = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+thresholds = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99]
 powers = [0.5, 1.0, 2.0]
 scales = [1.0, 1.5, 2.0, 3.0, 5.0]
