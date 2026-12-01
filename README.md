@@ -35,6 +35,8 @@ uv run gems run --config configs/v1.toml
 
 Run it from the repo root: paths in the config (`[data]` rasters, `[output] runs_dir`) are relative to the current directory. To try a variation, copy the config, edit it (feature bands, spatial folds, sampling, model, post-processing, run name and iteration) and run the copy. Save configs as UTF-8 without a byte-order mark; Windows PowerShell 5.1's `Set-Content -Encoding utf8` adds one and the TOML parser rejects it.
 
+`[model] kind` chooses the model: `"gbt"` (gradient-boosted trees, the default; V1 and V2) or `"unet"` (V3's U-Net, `src/gems/unet.py`, which uses the GPU when one is available). Each kind fills in its own defaults. `[folds] n_folds = 0` skips the spatial-fold local score, which saves five model fits.
+
 The run prints progress messages, scores the out-of-fold predictions on the spatial folds, scores one map per group of withheld faults, tunes the post-processing on those, retrains on all known faults, writes the submission and validates it. It exits with an error if the submission is invalid.
 
 The same run from a notebook, through the same code path:
