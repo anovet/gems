@@ -287,3 +287,22 @@ def test_zero_folds_skips_the_local_score_but_still_scores_withheld_faults(synth
     assert not any(k.startswith(("mean_local", "fold_local")) for k in result.scores)
     assert result.scores["mean_withheld_score_postprocessed"] >= result.scores["mean_withheld_score_raw"]
     assert validate_submission(result.submission_path, synthetic.features, synthetic.labels) == []
+
+
+def test_a_lit_fraction_lights_that_share_of_the_study_area_and_keeps_the_raw_map(synthetic):
+    with open(synthetic.config, "rb") as f:
+        config = tomllib.load(f)
+    config["postprocess"] = {"lit_fraction": 0.1}
+
+    result = run_experiment(config)
+
+    with rasterio.open(result.submission_path) as src:
+        values = src.read(1)[synthetic.study_area]
+    assert set(np.unique(values)) <= {0.0, 1.0}
+    assert abs((values == 1).mean() - 0.1) < 0.02
+    meta = json.loads((result.run_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["postprocess"] == {"lit_fraction": 0.1}
+    assert abs(meta["lit_share"] - (values == 1).mean()) < 1e-9
+    with rasterio.open(result.run_dir / "probability_raw.tif") as src:
+        raw = src.read(1)
+    assert np.array_equal(np.isnan(raw), ~synthetic.study_area)

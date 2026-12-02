@@ -56,6 +56,7 @@ Everything under `runs/` is git-ignored.
   - `config.toml`: the resolved config, with defaults filled in, written as the run starts
   - `metadata.json`: status (`completed`, or `failed` with the error), git commit and dirty flag, start and end time, runtime, per-fold and mean local scores and per-group and mean withheld-fault scores (raw and post-processed), the constant-map baseline, and the tuned post-processing parameters; written even if the run fails
   - `submission.tif`: the submission to upload
+  - `probability_raw.tif`: the final model's raw fault probabilities, before post-processing, so a map can be re-post-processed without retraining
   - `preview.png`: the fault probability map with known faults overlaid and a zoomed inset
 - **Results CSV**, `runs/results.csv`: one row per completed run, with columns `timestamp`, `run_name`, `iteration`, `run_dir` (the run folder's name), `git_commit`, `git_dirty`, `mean_local_score_raw`, `fold_local_scores_raw`, `mean_withheld_score_raw`, `group_withheld_scores_raw`, `mean_withheld_score_constant` (the constant-map baseline), `mean_withheld_score_postprocessed`, `group_withheld_scores_postprocessed`, `mean_local_score_postprocessed`, `fold_local_scores_postprocessed` (per-fold and per-group scores are `;`-separated) and `leaderboard_score`, which starts empty. The withheld-fault score is the primary signal ([ADR 0006](docs/adr/0006-withheld-fault-score-is-the-primary-quality-signal.md)); the local score is kept for comparison with V1.
 

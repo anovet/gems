@@ -14,7 +14,7 @@ import numpy as np
 from gems.features import DEFAULT_FEATURES, FeatureStack, compute_features
 from gems.folds import assign_spatial_folds, local_scores, training_region
 from gems.model import build_model, model_defaults
-from gems.postprocess import TUNING_NOTE, tune_post_processing
+from gems.postprocess import TUNING_NOTE, LitFraction, tune_post_processing
 from gems.preview import save_preview
 from gems.raster import read_feature_bands, read_grid, read_labels
 from gems.results import append_result
@@ -53,6 +53,8 @@ DEFAULTS: dict[str, Any] = {
         "thresholds": [round(0.05 * i, 2) for i in range(20)],  # 0.0, 0.05, ..., 0.95
         "powers": [0.5, 1.0, 2.0],
         "scales": [1.0, 1.5, 2.0, 3.0, 5.0],
+        # Set to light this share of each map instead of tuning (postprocess.LitFraction).
+        "lit_fraction": None,
     },
 }
 
@@ -201,11 +203,15 @@ def _run(cfg: dict[str, Any], run_dir: Path, metadata: dict[str, Any]) -> RunRes
     _log(f"Mean withheld-fault score (raw): {_score_summary(group_scores, "groups")}")
     _log(f"Mean withheld-fault score of a constant map of 1: {_score_summary(constant_scores, "groups")}")
 
-    _log("Tuning post-processing on the withheld-fault maps")
-    post_processing = tune_post_processing(list(zip(scorers, withheld_maps)), cfg["postprocess"])
+    if cfg["postprocess"]["lit_fraction"]:
+        post_processing = LitFraction(float(cfg["postprocess"]["lit_fraction"]))
+        _log(f"Post-processing: lighting the top {post_processing.fraction:.1%} of each map")
+    else:
+        _log("Tuning post-processing on the withheld-fault maps")
+        post_processing = tune_post_processing(list(zip(scorers, withheld_maps)), cfg["postprocess"])
+        metadata["postprocess_note"] = TUNING_NOTE
     metadata["postprocess"] = post_processing.as_dict()
-    metadata["postprocess_note"] = TUNING_NOTE
-    _log(f"Tuned post-processing: {post_processing.as_dict()}")
+    _log(f"Post-processing: {post_processing.as_dict()}")
     post_group_scores = withheld_fault_scores([post_processing(m) for m in withheld_maps], scorers)
     scores["mean_withheld_score_postprocessed"] = float(np.mean(post_group_scores))
     scores["group_withheld_scores_postprocessed"] = post_group_scores
@@ -221,8 +227,10 @@ def _run(cfg: dict[str, Any], run_dir: Path, metadata: dict[str, Any]) -> RunRes
     train = _training_pixels(known_faults, study_area, **cfg["sampling"], sample_key=0)
     raw_probabilities = build_model(cfg["model"]).fit(features, known_faults, train).predict(features, study_area)
     probabilities = post_processing(raw_probabilities)
+    metadata["lit_share"] = float(np.mean(probabilities[study_area] >= 1))
 
     _log("Writing submission")
+    write_submission(run_dir / "probability_raw.tif", raw_probabilities, grid)  # for re-post-processing
     submission_path = write_submission(run_dir / "submission.tif", probabilities, grid)
     problems = validate_submission(submission_path, features_path, labels_path)
     if problems:
