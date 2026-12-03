@@ -49,6 +49,33 @@ class PostProcessing:
 IDENTITY = PostProcessing()
 
 
+@dataclass(frozen=True)
+class LitFraction:
+    """Light a fixed share of each map: its top `fraction` of pixels become 1, the rest 0.
+
+    The threshold is that map's own quantile, so every map (each withheld group's, and the
+    final one) lights the same share of the study area. Used instead of tuning when the
+    withheld-fault score is flat in the lit share and the leaderboard favours a wider map.
+    """
+
+    fraction: float
+
+    def __post_init__(self) -> None:
+        if not 0 < self.fraction <= 1:
+            raise ValueError(f"lit_fraction must be in (0, 1], not {self.fraction}")
+
+    def __call__(self, probability: np.ndarray) -> np.ndarray:
+        p = np.asarray(probability, dtype=np.float32)
+        finite = np.isfinite(p)
+        threshold = np.quantile(p[finite], 1 - self.fraction)
+        out = (p >= threshold).astype(np.float32)
+        out[~finite] = np.nan
+        return out
+
+    def as_dict(self) -> dict[str, float]:
+        return {"lit_fraction": self.fraction}
+
+
 def tune_post_processing(
     scored_maps: list[tuple[RegionScorer, np.ndarray]], search_space: dict[str, Any]
 ) -> PostProcessing:

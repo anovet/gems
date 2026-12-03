@@ -11,6 +11,7 @@ dependencies = [
     "rasterio>=1.5.2",
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
+    "torch>=2.14.1",
 ]
 
 [project.scripts]
@@ -32,3 +33,20 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+# PyTorch for the V3 U-Net: CUDA wheels on Windows (the local GPU), CPU wheels elsewhere (CI).
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cpu", marker = "sys_platform != 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

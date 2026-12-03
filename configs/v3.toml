@@ -1,0 +1,73 @@
+# V3: a U-Net (gems.unet) on the 19 raw bands, trained on the local GPU and compared against V2.
+# Paths are relative to the directory you run `gems` from (the repo root).
+# Run with: uv run gems run --config configs/v3.toml
+
+[run]
+name = "v3"
+iteration = "V3"
+
+[data]
+features = "data/gems-geodawn-numerical-features.tif"
+labels = "data/existing_faults.tif"
+# Feature bands by name (per-band `band_name` metadata). All 19 raw bands, as in V1 and V2.
+bands = [
+    "mag_anom", "rtp", "tmi_hg", "geod_2ndinv", "iso_grav_anom_slope", "tc",
+    "geod_shearrate", "geod_dilaterate", "tmi_vg", "deq_n100a15", "iso_grav_anom_vg",
+    "det_elev", "iso_grav_anom", "tmi", "depth_to_base_surf", "ieq_n100a15",
+    "cond_surf", "iso_grav_anom_hg", "det_elev_slope",
+]
+
+# The U-Net learns its own spatial filters, so it gets the raw bands only.
+[features]
+raw = true
+
+[output]
+runs_dir = "runs"  # the shared results table is runs_dir/results.csv
+
+# Spatial folds (ADR 0001): square blocks dealt at random to folds, balanced by block count.
+[folds]
+block_size = 20000.0  # metres
+n_folds = 5
+seed = 0
+
+# Withheld faults (ADR 0006): known-fault traces withheld from training and scored as if new,
+# the primary quality signal. Traces are dealt to groups in square cluster blocks.
+[withheld]
+cluster_size = 10000.0  # metres
+n_groups = 5
+seed = 0
+
+# Training pixels: every known-fault pixel, plus this many non-fault pixels per fault pixel.
+# The U-Net's loss is masked to them. Training on every pixel (a huge ratio) let the network
+# memorize the label map, withheld faults included as negatives (docs/iterations/v3.md).
+[sampling]
+negative_ratio = 10.0
+seed = 0
+
+# U-Net settings (gems.unet.UNET_DEFAULTS lists them all), chosen by a sweep on withheld groups
+# 1 and 3 (docs/iterations/v3.md). Deeper, wider or longer-trained networks memorize the known
+# faults and score worse on withheld ones. About 30 s per fit on an RTX 4070.
+[model]
+kind = "unet"
+base_channels = 16
+depth = 2  # receptive field of about 4 km; depth 4 (about 20 km) memorizes
+patch_size = 256
+batch_size = 16
+steps = 300
+learning_rate = 1e-3
+fault_patch_fraction = 0.5
+target_tolerance = 0.0
+pos_weight = 10.0
+bce_weight = 1.0
+tversky_weight = 1.0
+augment = "flips"  # 90-degree rotations hurt: fault orientation is informative
+tta = true
+seed = 0
+
+# Post-processing: value = clip(scale * p ** power, 0, 1) where p >= threshold, else 0.
+# Grid search over every combination (plus the identity) for the best mean withheld-fault score.
+# Mildly optimistic: no nested cross-validation.
+[postprocess]
+thresholds = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99]
+powers = [0.5, 1.0, 2.0]
+scales = [1.0, 1.5, 2.0, 3.0, 5.0]
